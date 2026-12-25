@@ -231,6 +231,7 @@ transform input both see the PREVIOUS run's state; markup sees what the transfor
 - `input.trmnl.previous_merge_variables` is what the last run stored for markup. read it to compare
   against the previous value; returning it persists nothing, `trmnl_state` does.
 - forks and new installs start with empty state, so always guard with `?.` or `|| {}`.
+- `input.trmnl.system.timestamp_utc` is the server's current UTC time in seconds. use it instead of fetching the time.
 
 ---
 
@@ -290,43 +291,31 @@ the platform wraps your markup in `<div class="screen"><div class="view view--fu
 
 ### custom title_bar images
 
-the default title_bar uses a generic icon. to customize with a plugin-specific icon, use **inline SVG or base64-encoded PNG** to avoid network dependencies and points of failure.
-
-**inline SVG approach (preferred):**
-
-1. in `shared.liquid` (or `markup_shared`), capture the SVG:
-
-```html
-{%- capture svg_logo %}
-<svg width="24" height="24" viewBox="0 0 24 24">
-  <!-- SVG path data here -->
-</svg>
-{%- endcapture %}
-```
-
-2. in each size's title_bar, use the captured variable with base64 encoding:
+the default title_bar uses a generic icon. for a plugin-specific icon, put an **inline `<svg>` element** in the title_bar. it needs no network request and follows dark mode:
 
 ```html
 <div class="title_bar">
-  <img class="image image-stroke" src="data:image/svg+xml;base64,##{{ svg_logo | base64_encode }}" />
+  <svg class="image" width="24" height="24" viewBox="0 0 24 24" fill="currentColor">
+    <!-- SVG path data here -->
+  </svg>
   <span class="title">{{ trmnl.plugin_settings.instance_name }}</span>
   <span class="instance">Description</span>
 </div>
 ```
 
-**base64 PNG approach (fallback):**
+**rules:**
+- SVG icons should be 24×24px for the title_bar.
+- color the icon with `currentColor`: `fill="currentColor"`, or `fill="none" stroke="currentColor"` for a line icon. a black icon disappears in dark mode.
+- do not base64-encode the SVG into an `<img>`. `currentColor` does not work there, and the image breaks without an `xmlns`.
+- to reuse the icon across sizes, wrap the `<svg>` in `{%- capture svg_logo %}` in `shared.liquid` / `markup_shared`, then print `{{ svg_logo }}` in each title_bar.
+- never use a URL-based icon when inline SVG is possible. network requests can fail.
+
+**base64 PNG (fallback, when there is no SVG):** put nothing between `base64,` and `{{`.
 
 ```html
 {%- capture png_logo %}BASE64_ENCODED_PNG_DATA{%- endcapture %}
-<img class="image" src="data:image/png;base64,##{{ png_logo }}" />
+<img class="image" src="data:image/png;base64,{{ png_logo }}" />
 ```
-
-**rules:**
-- SVG icons should be 24×24px for the title_bar.
-- use `image-stroke` class on title_bar SVG icons for consistent ePaper styling.
-- define the capture in `shared.liquid` / `markup_shared` so the icon is defined once and reused across all sizes.
-- inline images eliminate network requests — more reliable on the device.
-- never use a URL-based icon when inline SVG is possible.
 
 ---
 
@@ -2006,7 +1995,7 @@ a user glances at their TRMNL for ~3 seconds. they should instantly understand:
 - **`image-dither` on icons/UI** — dithering is for photos. icons and text need hard crisp edges
 - **emojis in markup** — renders as empty boxes on ePaper (see hard rules above)
 - **using flex with percentage widths for proportional splits** — use `grid` with `col--span-{N}` instead
-- **URL-based title_bar icons** — network requests can fail. use inline SVG with `base64_encode` filter
+- **URL-based title_bar icons** — network requests can fail. use an inline `<svg>` element
 - **same layout axis for all sizes** — half_horizontal needs rows, half_vertical needs columns
 - **cramming everything into quadrant** — quadrant is a glance, not a dashboard. pick ONE thing
 - **missing `data-fit-value="true"` on dynamic values** — add it to any `.value` element with variable-length content to prevent overflow
@@ -2625,7 +2614,7 @@ best for: e-commerce dashboards, revenue metrics, order tracking with table and 
 
 ## 19. CUSTOM FIELDS (FORM BUILDER)
 
-custom fields are user-defined form fields for a plugin, written as YAML. they let plugin users configure settings (API keys, preferences, filters) without editing code. values are accessible in markup via `{{ trmnl.plugin_settings.custom_fields_values }}` or directly by keyname (e.g. `{{ api_key }}`). they can also be used in polling URLs: `https://api.example.com/data?key={{ api_key }}`.
+custom fields are user-defined form fields for a plugin, written as YAML. they let plugin users configure settings (API keys, preferences, filters) without editing code. in markup, read a value by its keyname under `trmnl.plugin_settings.custom_fields_values` (e.g. `{{ trmnl.plugin_settings.custom_fields_values.api_key }}`); a bare `{{ api_key }}` is empty in markup. in the polling URL, headers and body the bare keyname works: `https://api.example.com/data?key={{ api_key }}`.
 
 write custom fields via IntegrationsWriteSettingsTool with `{ "custom_fields": "<yaml string>" }`.
 
